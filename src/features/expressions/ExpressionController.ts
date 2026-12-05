@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export interface ExpressionPreset {
   name: string;
-  expressions: Record<string, number>;
+  expressions?: Record<string, number>;
   morphTargets?: Record<string, number>;
 }
 

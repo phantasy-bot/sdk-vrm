@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Phantasy VRM OC Customizer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #111318; color: #f1f3f7; display: flex; height: 100vh; overflow: hidden; }
+    #viewport { flex: 1; position: relative; }
+    #panel { width: 340px; background: #181b22; border-left: 1px solid #2b303c; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+    h1 { font-size: 16px; font-weight: 700; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8c95a6; margin-bottom: 8px; }
+    .card { background: #20242e; border: 1px solid #2e3442; border-radius: 10px; padding: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+    .row:last-child { margin-bottom: 0; }
+    input[type="range"] { flex: 1; accent-color: #f472b6; }
+    input[type="color"] { width: 34px; height: 24px; border: none; background: transparent; cursor: pointer; }
+    input[type="text"], input[type="file"] { width: 100%; font-size: 12px; color: #e5e7eb; background: #14171f; border: 1px solid #323847; border-radius: 6px; padding: 6px 8px; }
+    button { background: #ec4899; color: white; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 600; font-size: 12px; cursor: pointer; }
+    button.secondary { background: #2e3442; }
+    button:hover { opacity: 0.92; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    #status { font-size: 12px; color: #9ca3af; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <aside id="panel">
+    <div>
+      <h1>Phantasy OC Customizer</h1>
+      <div id="status">Drop or load a .vrm model to customize</div>
+    </div>
+
+    <div class="card">
+      <h2>Load VRM</h2>
+      <div class="row"><input id="vrmFile" type="file" accept=".vrm,.glb" /></div>
+    </div>
+
+    <div class="card">
+      <h2>OC Proportions (Morphs)</h2>
+      <div id="morphList">No OC_* morphs loaded yet.</div>
+    </div>
+
+    <div class="card">
+      <h2>Materials & Colors</h2>
+      <div id="materialList">No materials loaded yet.</div>
+    </div>
+
+    <div class="card">
+      <h2>Mount Modular .glb Part</h2>
+      <div class="row"><input id="partSlot" type="text" value="hair" placeholder="Slot (hair, top, bottom, accessory)" /></div>
+      <div class="row"><input id="partFile" type="file" accept=".glb,.gltf" /></div>
+    </div>
+
+    <div class="card">
+      <h2>Expressions</h2>
+      <div class="btn-row" id="exprBtns"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recipe JSON</h2>
+      <div class="btn-row">
+        <button id="exportRecipeBtn">Export Recipe JSON</button>
+        <button id="resetBtn" class="secondary">Reset Expressions</button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import { VRMManager } from '../../src/index.ts';
+
+    const status = document.getElementById('status');
+    const morphList = document.getElementById('morphList');
+    const materialList = document.getElementById('materialList');
+    const exprBtns = document.getElementById('exprBtns');
+
+    const manager = new VRMManager({
+      container: document.getElementById('viewport'),
+      enableControls: true,
+      enableGrid: true,
+      backgroundColor: 0x161922,
+    });
+
+    manager.on('loaded', () => {
+      status.textContent = 'VRM loaded! Adjust morphs, colors, or mount modular .glb parts.';
+      refreshUI();
+    });
+
+    function refreshUI() {
+      // OC_* morph sliders
+      const morphs = manager.customizer.getMorphTargets('OC_');
+      morphList.innerHTML = morphs.length ? '' : '<div style="font-size:12px;color:#8c95a6">No OC_* morphs on this VRM.</div>';
+      for (const m of morphs) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<span style="width:120px;overflow:hidden;text-overflow:ellipsis">${m.name.replace('OC_', '')}</span>
+          <input type="range" min="0" max="1" step="0.01" value="${m.value}" />`;
+        row.querySelector('input').addEventListener('input', (e) => {
+          manager.customizer.setMorph(m.name, parseFloat(e.target.value));
+        });
+        morphList.appendChild(row);
+      }
+
+      // Material color pickers + visibility toggle
+      const mats = manager.customizer.getMaterials();
+      materialList.innerHTML = '';
+      for (const mat of mats) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `
+          <label style="display:flex;align-items:center;gap:6px;flex:1;overflow:hidden">
+            <input type="checkbox" ${mat.visible ? 'checked' : ''} />
+            <span style="overflow:hidden;text-overflow:ellipsis">${mat.name}</span>
+          </label>
+          <input type="color" value="${mat.baseColor}" title="Base color" />
+          ${mat.shadeColor ? `<input type="color" value="${mat.shadeColor}" title="Shade color" />` : ''}
+        `;
+        const [chk, baseInput, shadeInput] = row.querySelectorAll('input');
+        chk.addEventListener('change', () => manager.customizer.setMaterialVisible(mat.name, chk.checked));
+        baseInput.addEventListener('input', () => manager.customizer.setMaterialColor(mat.name, { baseColor: baseInput.value }));
+        if (shadeInput) {
+          shadeInput.addEventListener('input', () => manager.customizer.setMaterialColor(mat.name, { shadeColor: shadeInput.value }));
+        }
+        materialList.appendChild(row);
+      }
+
+      // Quick expressions
+      exprBtns.innerHTML = '';
+      for (const expr of ['happy', 'angry', 'sad', 'surprised', 'relaxed', 'blink']) {
+        const btn = document.createElement('button');
+        btn.className = 'secondary';
+        btn.textContent = expr;
+        btn.onclick = () => {
+          manager.expression.reset();
+          manager.expression.set(expr, 1.0);
+        };
+        exprBtns.appendChild(btn);
+      }
+    }
+
+    document.getElementById('vrmFile').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      status.textContent = `Loading ${file.name}...`;
+      manager.loadVRM(URL.createObjectURL(file));
+    });
+
+    document.getElementById('partFile').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const slot = document.getElementById('partSlot').value.trim() || 'accessory';
+      status.textContent = `Mounting ${file.name} to slot '${slot}'...`;
+      await manager.customizer.mountPart({ slot, url: URL.createObjectURL(file) });
+      status.textContent = `Mounted ${file.name} on slot '${slot}'.`;
+    });
+
+    document.getElementById('exportRecipeBtn').onclick = () => {
+      const recipe = manager.customizer.exportRecipe('custom_oc');
+      const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'oc_recipe.json';
+      a.click();
+    };
+
+    document.getElementById('resetBtn').onclick = () => manager.expression.reset();
+  </script>
+</body>
+</html>

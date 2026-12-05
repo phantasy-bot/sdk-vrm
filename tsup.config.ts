@@ -6,6 +6,16 @@ export default defineConfig({
     react: 'src/react.ts',
   },
   format: ['cjs', 'esm'],
+  dts: true,
   clean: true,
-  external: ['react', 'react-dom', 'react/jsx-runtime', 'three', '@pixiv/three-vrm'],
+  external: [
+    'react',
+    'react-dom',
+    'react/jsx-runtime',
+    /^react\//,
+    'three',
+    /^three\//,
+    '@pixiv/three-vrm',
+    /^@pixiv\/three-vrm\//,
+  ],
 });

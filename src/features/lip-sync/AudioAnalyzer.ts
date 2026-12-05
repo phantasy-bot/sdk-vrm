@@ -75,7 +75,7 @@ export class AudioAnalyzer {
     }
 
     // Get frequency data
-    this.analyser.getFloatFrequencyData(this.dataArray as Float32Array);
+    this.analyser.getFloatFrequencyData(this.dataArray as Float32Array<ArrayBuffer>);
 
     // Calculate volume (RMS of frequency data)
     let sum = 0;

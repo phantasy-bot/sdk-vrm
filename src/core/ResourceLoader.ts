@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VRM, VRMLoaderPlugin } from '@pixiv/three-vrm';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 
 export interface LoadingOptions {
   onProgress?: (progress: number) => void;

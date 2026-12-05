@@ -15,14 +15,10 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
-    "jsx": "react-jsx",
-    "types": [
-      "three",
-      "node"
-    ]
+    "jsx": "react-jsx"
   },
   "include": [
     "src/**/*"
