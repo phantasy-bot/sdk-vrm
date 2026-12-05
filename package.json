@@ -8,22 +8,26 @@
     ".": {
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
+    },
+    "./react": {
+      "import": "./dist/react.mjs",
+      "require": "./dist/react.js"
     }
   },
-  
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --clean",
-    "build:types": "tsup src/index.ts --format cjs,esm --dts --clean",
-    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "build": "tsup",
+    "build:types": "tsup --dts",
+    "dev": "tsup --dts --watch",
     "test": "jest",
     "lint": "eslint src --ext .ts,.tsx",
     "example:basic": "vite examples/basic",
     "example:react": "vite examples/react",
     "example:lip-sync": "vite examples/lip-sync",
     "example:mixamo": "vite examples/mixamo",
+    "example:customizer": "vite examples/customizer",
     "prepare": "npm run build"
   },
   "keywords": [
@@ -39,7 +43,17 @@
   "author": "Phantasy",
   "license": "MIT",
   "peerDependencies": {
-    "three": ">=0.160.0"
+    "three": ">=0.160.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.1.0"
@@ -51,10 +65,6 @@
     "tsup": "^8.5.0",
     "typescript": "^5.3.3",
     "vite": "^5.0.0"
-  },
-  "optionalDependencies": {
-    "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
   },
   "repository": {
     "type": "git",

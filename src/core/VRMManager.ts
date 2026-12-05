@@ -5,6 +5,12 @@ import { ResourceLoader } from './ResourceLoader';
 import { LipSyncEngine, LipSyncConfig } from '../features/lip-sync/LipSyncEngine';
 import { AnimationPlayer } from '../features/animation/AnimationPlayer';
 import { ExpressionController } from '../features/expressions/ExpressionController';
+import {
+  VRMCustomizer,
+  MaterialColorOverride,
+  ModularPartConfig,
+  OCCharacterRecipe,
+} from '../features/customizer/VRMCustomizer';
 
 export interface VRMManagerConfig extends SceneConfig {
   vrmUrl?: string;
@@ -41,7 +47,10 @@ export class VRMManager {
   private lipSyncEngine: LipSyncEngine;
   private animationPlayer: AnimationPlayer | null = null;
   private expressionController: ExpressionController | null = null;
+  private vrmCustomizer: VRMCustomizer | null = null;
   private vrm: VRM | null = null;
+  private currentVrmUrl: string | null = null;
+  private loadGeneration: number = 0;
   private config: VRMManagerConfig;
   private eventListeners: Map<VRMEventType, Set<EventListener<any>>> = new Map();
   private isDisposed: boolean = false;
@@ -51,7 +60,7 @@ export class VRMManager {
 
     // Initialize scene manager
     this.sceneManager = new SceneManager();
-    const sceneComponents = this.sceneManager.setup(config);
+    this.sceneManager.setup(config);
 
     // Initialize resource loader
     this.resourceLoader = new ResourceLoader();
@@ -66,7 +75,9 @@ export class VRMManager {
 
     // Auto-load VRM if URL provided
     if (config.vrmUrl && config.autoLoad !== false) {
-      this.loadVRM(config.vrmUrl);
+      void this.loadVRM(config.vrmUrl).catch(() => {
+        // Error is already emitted via the 'error' event.
+      });
     }
   }
 
@@ -74,7 +85,12 @@ export class VRMManager {
    * Load a VRM model
    */
   async loadVRM(url: string): Promise<VRM> {
+    const generation = ++this.loadGeneration;
     try {
+      if (this.isDisposed) {
+        throw new Error('VRMManager has been disposed');
+      }
+
       this.emit('loading', { progress: 0 });
 
       // Dispose existing VRM if any
@@ -85,12 +101,17 @@ export class VRMManager {
       // Load new VRM
       const vrm = await this.resourceLoader.loadVRM(url, {
         onProgress: (progress) => {
-          this.emit('loading', { progress });
-        },
-        onError: (error) => {
-          this.emit('error', { error });
+          if (!this.isDisposed && generation === this.loadGeneration) {
+            this.emit('loading', { progress });
+          }
         },
       });
+
+      // Discard stale load if disposed or superseded by a newer loadVRM call
+      if (this.isDisposed || generation !== this.loadGeneration) {
+        this.resourceLoader.disposeVRM(vrm);
+        throw new Error('VRM load superseded or manager disposed');
+      }
 
       // Add to scene
       const sceneComponents = this.sceneManager.getComponents();
@@ -99,7 +120,9 @@ export class VRMManager {
       }
 
       // Store reference
+      vrm.scene.userData.vrmUrl = url;
       this.vrm = vrm;
+      this.currentVrmUrl = url;
 
       // Initialize features
       this.initializeFeatures(vrm);
@@ -110,9 +133,15 @@ export class VRMManager {
       return vrm;
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      this.emit('error', { error: err });
+      if (!this.isDisposed && generation === this.loadGeneration) {
+        this.emit('error', { error: err });
+      }
       throw err;
     }
+  }
+
+  getCurrentVrmUrl(): string | null {
+    return this.currentVrmUrl;
   }
 
   private initializeFeatures(vrm: VRM): void {
@@ -124,6 +153,9 @@ export class VRMManager {
 
     // Initialize expression controller
     this.expressionController = new ExpressionController(vrm);
+
+    // Initialize OC customizer
+    this.vrmCustomizer = new VRMCustomizer(vrm);
   }
 
   private disposeVRM(): void {
@@ -132,6 +164,7 @@ export class VRMManager {
     // Stop any active features
     this.lipSync.stop();
     this.animation?.stop();
+    this.vrmCustomizer?.dispose();
 
     // Remove from scene
     const sceneComponents = this.sceneManager.getComponents();
@@ -143,8 +176,10 @@ export class VRMManager {
     this.resourceLoader.disposeVRM(this.vrm);
 
     this.vrm = null;
+    this.currentVrmUrl = null;
     this.animationPlayer = null;
     this.expressionController = null;
+    this.vrmCustomizer = null;
   }
 
   private onFrame(delta: number): void {
@@ -272,6 +307,48 @@ export class VRMManager {
 
       getAvailable(): string[] {
         return self.expressionController?.getAvailableExpressions() ?? [];
+      },
+    };
+  }
+
+  /**
+   * OC Customizer API (live morphs, MToon colors, textures, modular .glb parts, recipes)
+   */
+  get customizer() {
+    const self = this;
+    return {
+      getMorphTargets(prefix?: string) {
+        return self.vrmCustomizer?.getMorphTargets(prefix) ?? [];
+      },
+      setMorph(name: string, weight: number): void {
+        self.vrmCustomizer?.setMorph(name, weight);
+      },
+      getMaterials() {
+        return self.vrmCustomizer?.getMaterials() ?? [];
+      },
+      setMaterialColor(materialName: string, colors: MaterialColorOverride): void {
+        self.vrmCustomizer?.setMaterialColor(materialName, colors);
+      },
+      setMaterialVisible(materialName: string, visible: boolean): void {
+        self.vrmCustomizer?.setMaterialVisible(materialName, visible);
+      },
+      async setMaterialTexture(materialName: string, textureUrl: string): Promise<void> {
+        if (!self.vrmCustomizer) throw new Error('No VRM loaded');
+        return self.vrmCustomizer.setMaterialTexture(materialName, textureUrl);
+      },
+      async mountPart(config: ModularPartConfig): Promise<THREE.Object3D> {
+        if (!self.vrmCustomizer) throw new Error('No VRM loaded');
+        return self.vrmCustomizer.mountPart(config);
+      },
+      unmountPart(slot: string): void {
+        self.vrmCustomizer?.unmountPart(slot);
+      },
+      exportRecipe(name?: string): OCCharacterRecipe | null {
+        return self.vrmCustomizer?.exportRecipe(name) ?? null;
+      },
+      async applyRecipe(recipe: Partial<OCCharacterRecipe>): Promise<void> {
+        if (!self.vrmCustomizer) throw new Error('No VRM loaded');
+        return self.vrmCustomizer.applyRecipe(recipe);
       },
     };
   }

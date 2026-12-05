@@ -27,6 +27,8 @@ export class SceneManager {
   private components: SceneComponents | null = null;
   private animationId: number = 0;
   private clock = new THREE.Clock();
+  private resizeHandler: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   setup(config: SceneConfig): SceneComponents {
     const {
@@ -39,17 +41,15 @@ export class SceneManager {
       lightIntensity = 1,
     } = config;
 
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+
     // Create scene
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(backgroundColor);
 
     // Create camera
-    const camera = new THREE.PerspectiveCamera(
-      75,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      100
-    );
+    const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 100);
     camera.position.set(...cameraPosition);
 
     // Create renderer
@@ -57,7 +57,7 @@ export class SceneManager {
       antialias: true,
       alpha: true,
     });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setSize(width, height);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -117,19 +117,38 @@ export class SceneManager {
   }
 
   private setupResizeHandler(container: HTMLElement): void {
+    this.teardownResizeHandler();
+
     const handleResize = () => {
       if (!this.components) return;
 
       const { camera, renderer } = this.components;
-      const width = container.clientWidth;
-      const height = container.clientHeight;
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
 
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
     };
 
+    this.resizeHandler = handleResize;
     window.addEventListener('resize', handleResize);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(handleResize);
+      this.resizeObserver.observe(container);
+    }
+  }
+
+  private teardownResizeHandler(): void {
+    if (this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
   }
 
   startRenderLoop(onFrame?: (delta: number) => void): void {
@@ -162,6 +181,7 @@ export class SceneManager {
 
   dispose(): void {
     this.stopRenderLoop();
+    this.teardownResizeHandler();
 
     if (!this.components) return;
 

@@ -26,9 +26,15 @@ export type { AnimationOptions } from './features/animation/AnimationPlayer';
 export { ExpressionController } from './features/expressions/ExpressionController';
 export type { ExpressionPreset } from './features/expressions/ExpressionController';
 
-// React component (optional)
-export { VRMViewer } from './components/VRMViewer';
-export type { VRMViewerProps } from './components/VRMViewer';
+// Customizer exports
+export { VRMCustomizer } from './features/customizer/VRMCustomizer';
+export type {
+  MaterialColorOverride,
+  ModularPartConfig,
+  OCCharacterRecipe,
+  MorphTargetInfo,
+  MaterialSlotInfo,
+} from './features/customizer/VRMCustomizer';
 
 // Re-export useful Three.js and VRM types
 export type { VRM } from '@pixiv/three-vrm';
